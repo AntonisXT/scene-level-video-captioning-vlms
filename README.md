@@ -2,7 +2,7 @@
 
 # Deep Learning for Video Description
 
-### Comparing BLIP, GIT-VATEX, and Qwen2-VL for segment-level video description under a unified inference pipeline
+### Comparing frame sampling strategies and architectures (BLIP, GIT-VATEX, Qwen2-VL) for scene-level video description under a unified inference pipeline
 
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white)](https://python.org)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.6.0-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org)
