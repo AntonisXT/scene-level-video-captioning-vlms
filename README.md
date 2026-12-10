@@ -26,16 +26,13 @@
 
 ## 📖 Overview
 
-Dense video captioning is the task of automatically segmenting a video into events and generating a natural language description for each one. This project approaches it as a two-stage inference pipeline: temporal segmentation via a content-based scene detector, followed by caption generation via a pretrained vision-language model, with no training or fine-tuning at any stage.
-
-The pipeline serves as a controlled testbed for comparing three architectures that approach the captioning problem in fundamentally different ways:
-
-- **BLIP**: an image captioning model that processes a single frame per segment, with no temporal context whatsoever
-- **GIT-VATEX**: a video-aware model fine-tuned on video captions that processes multiple frames simultaneously using temporal position embeddings
-- **Qwen2-VL**: a 2B-parameter instruction-tuned VLM that processes multiple frames with temporal position awareness via M-ROPE
-
-
-All three receive the same segmentation output and are evaluated on the ActivityNet Captions benchmark, making the captioning model the only variable under study.
+Zero-shot, segment-level video captioning with pretrained vision-language models. Videos are segmented by content-based scene detection, each segment is captioned, and semantically redundant neighbours are merged. Segmentation is fixed across experiments, isolating the effect of **frame sampling strategy** and **captioning architecture**:
+ 
+- **BLIP**: image-level captioner on a single keyframe selected by a sharpness/entropy quality score. No temporal modelling.
+- **GIT-VATEX**: generative image-to-text Transformer fine-tuned on VATEX, 6 uniformly sampled frames fused via learned temporal embeddings.
+- **Qwen2-VL-2B**: instruction-tuned multimodal LLM (4-bit), 5 frames as native video input with M-RoPE.
+ 
+Evaluated on ActivityNet Captions under end-to-end, oracle-boundary and tIoU-sweep protocols (BLEU, METEOR, ROUGE-L, temporal precision/recall, runtime).
 
 ---
 
@@ -130,40 +127,6 @@ Three captioning architectures are evaluated under the same pipeline:
 | **Relative Speed** | 🟢 ~24× faster than Qwen2-VL | 🟡 Medium | 🔴 Slowest |
 | **Caption Style** | Concise, object-centric | Concise, action-grounded | Verbose, descriptive |
 | **Context** | Visual (Static) | Temporal (Motion) | Semantic (Reasoning) |
-
----
-
-### 🔵 BLIP: `Salesforce/blip-image-captioning-large`
-
-**Architecture:** ViT-Large visual encoder + bootstrapped text encoder-decoder. Pre-trained with three objectives: Image-Text Contrastive (ITC), Image-Text Matching (ITM), and Language Modeling (LM), with CapFilt filtering for noisy web captions.
-
-**Single-image model** with no native temporal awareness. In this pipeline, each scene is represented by the single **best-quality frame**, selected via a composite sharpness + entropy score. This makes BLIP the fastest model by a wide margin (~24× faster than Qwen2-VL) and suitable for large-scale indexing scenarios where speed is critical.
-
-**Trade-off:** Fast, but produces object-centric, visually grounded captions that lack temporal or action-level context.
-
----
-
-### 🟢 GIT-VATEX: `microsoft/git-base-vatex`
-
-**Architecture:** GenerativeImage2Text (Wang et al., 2022), a decoder-only Transformer conditioned on CLIP visual tokens. The base model is pre-trained on ~10 million image-text pairs. The VATEX checkpoint is fine-tuned on [VATEX](https://eric-xw.github.io/vatex-website/), a multilingual video captioning dataset of 41,250 clips (200K human-written captions).
-
-**Video-aware input:** Supports multi-frame input via `num_image_with_embedding` temporal position embeddings. In this pipeline, **6 uniformly-sampled frames** per scene are passed simultaneously, giving the model temporal context within a segment.
-
-**Trade-off:** Best overall lexicometric balance. Achieves the highest BLEU and ROUGE-L scores, producing concise, action-grounded captions consistent with ActivityNet annotation style.
-
----
-
-### 🟠 Qwen2-VL (2B): `Qwen/Qwen2-VL-2B-Instruct`
-
-**Architecture:** 2-billion-parameter Vision-Language Model from Alibaba Cloud (smallest variant of the Qwen2-VL family: 2B / 7B / 72B). Key innovations include **Naive Dynamic Resolution** (arbitrary image sizes → variable visual token counts) and **M-ROPE** (positional embeddings decomposed into 1D text, 2D spatial, and 3D temporal components for native video understanding).
-
-**Implementation details in this pipeline:**
-- **5 uniformly-sampled frames** passed as a `type: "video"` message in the chat template, a deliberate cost/quality trade-off
-- **4-bit NF4 quantization** via `bitsandbytes` (float16 compute dtype) to fit in ≤6 GB VRAM
-- **Flash Attention 2** auto-selected on Ampere (sm ≥ 80) GPUs; falls back to SDPA otherwise
-- Temperature: 0.2 · Top-p: 0.9 · Max new tokens: 200
-
-**Trade-off:** Highest METEOR score (best semantic overlap), but generates verbose, descriptive captions that diverge stylistically from the concise ActivityNet ground-truth annotations, penalizing n-gram metrics.
 
 ---
 
