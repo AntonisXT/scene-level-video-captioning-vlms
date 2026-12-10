@@ -76,21 +76,21 @@ Video Input
              │  Segments [t_start, t_end]
              ▼
 ┌─────────────────────────────┐
-│   Frame Extraction          │  ← BLIP:      1 frame  (sharpness + entropy scoring)
-│   & Selection               │    GIT-VATEX: 6 frames (uniform temporal sampling)
+│   Frame Sampling            │  ← BLIP:      1 frame  (sharpness + entropy scoring)
+│                             │    GIT-VATEX: 6 frames (uniform temporal sampling)
 │                             │    Qwen2-VL:  5 frames (uniform temporal sampling)
 └────────────┬────────────────┘
              │  Frames per scene
              ▼
 ┌─────────────────────────────┐
-│   Caption Generation        │  ← Selectable via --model flag
-│   (Model Engine)            │    BLIP / GIT-VATEX / Qwen2-VL
+│   Caption Generation        │  ← One caption per segment
+│   (Model Engine)            │    Selectable via --model blip | git | qwen
 └────────────┬────────────────┘
-             │  Raw captions per scene
+             │  
              ▼
 ┌─────────────────────────────┐
-│   Semantic Merging          │  ← sentence-transformers embeddings
-│   (Post-processing)         │    S = 0.7·S_centroid + 0.3·S_context ≥ 0.75
+│   Semantic Merging          │  ← Merge adjacent segments if SBERT cosine similarity ≥ 0.75
+│   (Post-processing)         │    
 └────────────┬────────────────┘
              │  Merged events with timestamps
              ▼
@@ -132,18 +132,15 @@ Three captioning architectures are evaluated under the same pipeline:
 
 ## 🧩 Semantic Merging Algorithm
 
-After caption generation, consecutive scenes with semantically redundant captions are automatically merged:
-
-```
-S = 0.7 × S_centroid + 0.3 × S_context ≥ 0.75  →  merge
-```
-
-where `S_centroid` is the cosine similarity of sentence-transformer embeddings between the two captions, and `S_context` incorporates the preceding caption for narrative continuity.
-
-**Example:**
+Scene detectors tend to over-segment (a camera move or lighting change can trigger a cut inside one activity), so consecutive segments that received essentially the same description are merged:
+ 
+1. Embed all segment captions with Sentence-BERT (`all-MiniLM-L6-v2`).
+2. Group adjacent segments while the cosine similarity between consecutive captions is ≥ 0.75.
+3. For each group, keep the caption with the highest `0.7 × centroid similarity + 0.3 × similarity to the previous group's caption`, so the chosen caption both represents the group and reads naturally after the previous one.
+ 
 > S1: *"A man holding a stick and throws a ball"*  
 > S2: *"A man holding a bat and throws a ball"*  
-> → Score = 0.878 → **merged into single event**
+> similarity 0.878 → merged into one segment
 
 ---
 
